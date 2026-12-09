@@ -35,7 +35,8 @@ Platform's `replace` at it.
 ## What CI builds
 
 `.github/workflows/anchras.yml` runs on every pull request into an
-`anchras/…` branch and on every push to one, on GitHub-hosted runners:
+`anchras/…` branch and on every push to a release line (`anchras/v…`), on
+GitHub-hosted runners:
 
 | Job | Does | Artifact |
 | --- | --- | --- |
