@@ -1,0 +1,8 @@
+module AnchrasEngine {
+    header "AnchrasEngine.h"
+    link "resolv"
+    link framework "CoreFoundation"
+    link framework "Security"
+    link framework "IOKit"
+    export *
+}

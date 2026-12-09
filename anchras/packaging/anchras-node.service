@@ -1,0 +1,23 @@
+[Unit]
+Description=Anchras node
+Documentation=https://anchras.com/docs/
+Wants=network-pre.target
+After=network-pre.target NetworkManager.service systemd-resolved.service
+
+[Service]
+EnvironmentFile=/etc/default/anchras-node
+ExecStart=/usr/sbin/anchras-node --state=/var/lib/anchras-node/node.state --socket=/run/anchras-node/anchras-node.sock --tun=${TUN} --port=${PORT} $FLAGS
+ExecStopPost=/usr/sbin/anchras-node --cleanup --tun=${TUN}
+
+Restart=on-failure
+
+RuntimeDirectory=anchras-node
+RuntimeDirectoryMode=0755
+StateDirectory=anchras-node
+StateDirectoryMode=0700
+CacheDirectory=anchras-node
+CacheDirectoryMode=0750
+Type=notify
+
+[Install]
+WantedBy=multi-user.target

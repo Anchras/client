@@ -1,0 +1,11 @@
+# The UDP port for WireGuard and peer-to-peer traffic. Peers learn a new
+# port by themselves; set it for firewall rules. It differs from Tailscale's
+# 41641 so that both can run on one machine.
+PORT="41642"
+
+# The tunnel interface. It differs from tailscaled's tailscale0 for the same
+# reason.
+TUN="anchras0"
+
+# Extra flags for anchras-node.
+FLAGS=""
