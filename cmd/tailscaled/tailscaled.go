@@ -11,6 +11,7 @@
 package main // import "tailscale.com/cmd/tailscaled"
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -493,11 +494,21 @@ func run() (err error) {
 		f(sys, logf)
 	}
 
-	if app := envknob.App(); app != "" {
-		hostinfo.SetApp(app)
-	}
+	hostinfo.SetApp(hostinfoApp())
 
 	return startIPNServer(context.Background(), logf, publicLogID, sys)
+}
+
+// anchrasNodeApp is the Hostinfo.App the daemon reports: the Anchras client
+// fork's daemon. An Anchras control server gives network flow logging only
+// to a node whose Hostinfo.App starts with "anchras", because only the fork
+// uploads flow logs to the URL the control server names.
+const anchrasNodeApp = "anchras-node"
+
+// hostinfoApp returns the Hostinfo.App to report: TS_INTERNAL_APP if set,
+// and anchrasNodeApp otherwise.
+func hostinfoApp() string {
+	return cmp.Or(envknob.App(), anchrasNodeApp)
 }
 
 var (

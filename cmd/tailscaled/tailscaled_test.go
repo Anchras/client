@@ -10,6 +10,7 @@ import (
 
 	"tailscale.com/envknob"
 	"tailscale.com/ipn"
+	"tailscale.com/kube/kubetypes"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsd"
 	"tailscale.com/tstest/deptest"
@@ -139,5 +140,21 @@ func TestIsPortableStore(t *testing.T) {
 				t.Errorf("isPortableStore(%q) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHostinfoApp(t *testing.T) {
+	t.Setenv("TS_INTERNAL_APP", "")
+	if got := hostinfoApp(); got != "anchras-node" {
+		t.Errorf("hostinfoApp() = %q, want anchras-node", got)
+	}
+	t.Setenv("TS_INTERNAL_APP", kubetypes.AppIngressProxy)
+	if got := hostinfoApp(); got != kubetypes.AppIngressProxy {
+		t.Errorf("hostinfoApp() with TS_INTERNAL_APP = %q, want %q", got, kubetypes.AppIngressProxy)
+	}
+	// An unknown TS_INTERNAL_APP is ignored, as envknob.App ignores it.
+	t.Setenv("TS_INTERNAL_APP", "something-else")
+	if got := hostinfoApp(); got != "anchras-node" {
+		t.Errorf("hostinfoApp() with unknown TS_INTERNAL_APP = %q, want anchras-node", got)
 	}
 }
