@@ -390,6 +390,11 @@ type localState struct {
 	// It is served for paths like https://unused/ssh-action/<action-name>.
 	// The action name is the last part of the action URL.
 	serverActions map[string]*tailcfg.SSHAction
+
+	// notifyDelay, if non-zero, is how long a request for a path under
+	// /ssh-notify/ (a recording failure notification) takes before it is
+	// answered 201 Created.
+	notifyDelay time.Duration
 }
 
 var currentUser = func() string {
@@ -478,6 +483,11 @@ func (ts *localState) WhoIs(proto string, ipp netip.AddrPort) (n tailcfg.NodeVie
 
 func (ts *localState) DoNoiseRequest(req *http.Request) (*http.Response, error) {
 	rec := httptest.NewRecorder()
+	if ts.notifyDelay > 0 && strings.HasPrefix(req.URL.Path, "/ssh-notify/") {
+		time.Sleep(ts.notifyDelay)
+		rec.WriteHeader(http.StatusCreated)
+		return rec.Result(), nil
+	}
 	k, ok := strings.CutPrefix(req.URL.Path, "/ssh-action/")
 	if !ok {
 		rec.WriteHeader(http.StatusNotFound)
@@ -635,6 +645,83 @@ func TestSSHRecordingCancelsSessionsOnUploadFailure(t *testing.T) {
 			wg.Wait()
 		})
 	}
+}
+
+// TestSSHRecordingTerminatesBeforeNotify checks that a session whose
+// recording upload fails mid-session ends with its terminate message even
+// when it keeps writing output and notifying control is slow: the session
+// is cancelled with the message before the notification is sent.
+func TestSSHRecordingTerminatesBeforeNotify(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		flakytest.Mark(t, "https://github.com/tailscale/tailscale/issues/7707")
+	}
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skipf("skipping on %q; only runs on linux and darwin", runtime.GOOS)
+	}
+
+	recordingServer := mockRecordingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		r.Body.Read(make([]byte, 1))
+		time.Sleep(100 * time.Millisecond)
+	})
+
+	s := &server{
+		logf: tstest.WhileTestRunningLogger(t),
+		lb: &localState{
+			sshEnabled:  true,
+			varRoot:     t.TempDir(),
+			notifyDelay: 2 * time.Second,
+			matchingRule: newSSHRule(
+				&tailcfg.SSHAction{
+					Accept: true,
+					Recorders: []netip.AddrPort{
+						netip.MustParseAddrPort(recordingServer.Listener.Addr().String()),
+					},
+					OnRecordingFailure: &tailcfg.SSHRecorderFailureAction{
+						TerminateSessionWithMessage: "session terminated",
+						NotifyURL:                   "https://unused/ssh-notify/recording",
+					},
+				},
+			),
+		},
+	}
+	defer s.Shutdown()
+
+	cfg := &testssh.ClientConfig{
+		User:            "alice",
+		HostKeyCallback: testssh.InsecureIgnoreHostKey(),
+	}
+	src, dst := must.Get(netip.ParseAddrPort("100.100.100.101:2231")), must.Get(netip.ParseAddrPort("100.100.100.102:22"))
+	sc, dc := memnet.NewTCPConn(src, dst, 1024)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		c, chans, reqs, err := testssh.NewClientConn(sc, sc.RemoteAddr().String(), cfg)
+		if err != nil {
+			t.Errorf("client: %v", err)
+			return
+		}
+		client := testssh.NewClient(c, chans, reqs)
+		defer client.Close()
+		session, err := client.NewSession()
+		if err != nil {
+			t.Errorf("client: %v", err)
+			return
+		}
+		defer session.Close()
+		// Keep printing for longer than the notification takes.
+		got, err := session.CombinedOutput("for i in $(seq 1 100); do echo tick; sleep 0.05; done")
+		if err == nil {
+			t.Errorf("client did not get kicked out: %q", got)
+		}
+		if want := "session terminated\r\n"; !strings.Contains(string(got), want) {
+			t.Errorf("client got %q, want it to contain %q", got, want)
+		}
+	})
+	if err := s.HandleSSHConn(dc); err != nil {
+		t.Errorf("unexpected error: %v", err)
+	}
+	wg.Wait()
 }
 
 func TestMultipleRecorders(t *testing.T) {
