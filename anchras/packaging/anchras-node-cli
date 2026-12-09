@@ -1,0 +1,4 @@
+#!/bin/sh
+# The node's CLI, pointed at the anchras-node daemon's socket. The daemon's
+# LocalAPI is the same as tailscaled's, so this is the upstream CLI.
+exec /usr/libexec/anchras-node/cli --socket=/run/anchras-node/anchras-node.sock "$@"
