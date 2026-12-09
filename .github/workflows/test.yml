@@ -225,6 +225,10 @@ jobs:
     # ci-windows-github-1 is a 2022 GitHub-managed runner in our org with 8 cores
     # and 32 GB of RAM. It is connected to a private Azure VNet that hosts cigocached.
     # https://github.com/organizations/tailscale/settings/actions/github-hosted-runners/5
+    # Anchras: that runner and cigocached are Tailscale's own, so a fork never
+    # gets the job picked up. Skip it there (merge_blocker and
+    # check_mergeability allow the skip).
+    if: github.repository == 'tailscale/tailscale'
     runs-on: ci-windows-github-1
     needs: gomod-cache
     name: Windows (${{ matrix.name || matrix.shard}})
@@ -664,7 +668,10 @@ jobs:
     # Practically, this means that all steps after 'build fuzzers' must have an
     # explicit 'if' condition, because the default condition for steps is
     # 'success()', meaning "only run this if no previous steps failed".
-    if: github.event_name == 'pull_request'
+    #
+    # Anchras: OSS-Fuzz's build looks for the tailscale/tailscale checkout and
+    # fails in a fork ("Could not detect repo"), so the fork skips it.
+    if: github.event_name == 'pull_request' && github.repository == 'tailscale/tailscale'
     runs-on: ubuntu-24.04
     steps:
     - name: build fuzzers
@@ -940,6 +947,8 @@ jobs:
       uses: re-actors/alls-green@05ac9388f0aebcb5727afa17fcccfecd6f8ec5fe # v1.2.2
       with:
         jobs: ${{ toJSON(needs) }}
+        # Anchras: the fork skips windows and fuzz (see those jobs).
+        allowed-skips: ${{ github.repository != 'tailscale/tailscale' && 'windows, fuzz' || '' }}
 
    # This waits on all the jobs which must never fail. Branch protection rules
    # enforce these. No flaky tests are allowed in these jobs. (We don't want flaky
@@ -983,3 +992,5 @@ jobs:
       uses: re-actors/alls-green@05ac9388f0aebcb5727afa17fcccfecd6f8ec5fe # v1.2.2
       with:
         jobs: ${{ toJSON(needs) }}
+        # Anchras: the fork skips windows and fuzz (see those jobs).
+        allowed-skips: ${{ github.repository != 'tailscale/tailscale' && 'windows, fuzz' || '' }}
