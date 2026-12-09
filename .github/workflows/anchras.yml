@@ -1,0 +1,145 @@
+# Anchras's CI for the fork: tests the Anchras code and the packages its
+# patches touch, builds the anchras-node Linux packages and the macOS engine
+# library. See anchras/README.md. GitHub-hosted runners only; nothing is
+# signed or published.
+name: anchras
+
+on:
+  push:
+    branches:
+      - "anchras/v*" # the release lines; work branches run through their PRs
+  pull_request:
+    branches:
+      - "anchras/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Go release Anchras Platform pins in its go.work, so the agent's
+  # embedded node and these binaries come from one compiler.
+  GO_VERSION: "1.26.10"
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # anchras/: the fork's own code. The rest: the packages the Anchras
+      # patches change (OAuth client secrets, flow-log upload target and
+      # Hostinfo.App, Tailscale SSH recording failures).
+      PKGS: >-
+        ./anchras/...
+        ./feature/oauthkey/...
+        ./internal/client/tailscale/...
+        ./cmd/tailscale/cli/...
+        ./tsnet/...
+        ./ssh/tailssh/...
+        ./wgengine/netlog/...
+        ./hostinfo/...
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: vet
+        run: |
+          # shellcheck disable=SC2086 # PKGS is a list
+          go vet $PKGS
+      - name: test
+        run: |
+          # shellcheck disable=SC2086 # PKGS is a list
+          go test -count=1 -timeout=30m $PKGS
+      - name: licence headers, package docs, go.mod
+        run: go test -count=1 -run 'TestLicenseHeaders|TestPackageDocs|TestGoMod' .
+      - name: the engine compiles for macOS
+        run: |
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH=$arch CGO_ENABLED=0 go build -o /dev/null ./anchras/engine
+          done
+
+  linux-packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0 # build_dist.sh's version stamp reads the history
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: build packages
+        run: anchras/build-linux-packages.sh ${{ matrix.arch }} dist/linux
+      - name: install the deb and start the service
+        run: |
+          set -eux
+          sudo apt-get install -y ./dist/linux/anchras-node_*_${{ matrix.arch }}.deb
+          /usr/sbin/anchras-node --version
+          sudo systemctl start anchras-node
+          state=""
+          for _ in $(seq 1 30); do
+            state=$(sudo anchras-node-cli status --json 2>/dev/null | jq -r .BackendState || true)
+            [ "$state" = NeedsLogin ] && break
+            sleep 1
+          done
+          sudo systemctl status anchras-node --no-pager || true
+          ip link show anchras0
+          test "$state" = NeedsLogin
+          sudo apt-get remove -y anchras-node
+          ! systemctl is-active --quiet anchras-node
+      - name: install the rpm (Fedora)
+        if: matrix.arch == 'amd64'
+        run: |
+          docker run --rm -v "$PWD/dist/linux:/pkgs:ro" fedora:41 sh -euxc '
+            dnf install -y /pkgs/anchras-node-*.x86_64.rpm
+            /usr/sbin/anchras-node --version
+            anchras-node-cli version
+            test -f /lib/systemd/system/anchras-node.service || test -f /usr/lib/systemd/system/anchras-node.service
+          '
+      - name: checksums
+        run: cd dist/linux && sha256sum ./*.deb ./*.rpm ./*.tgz | tee SHA256SUMS
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: anchras-node-linux-${{ matrix.arch }}
+          path: |
+            dist/linux/*.deb
+            dist/linux/*.rpm
+            dist/linux/*.tgz
+            dist/linux/SHA256SUMS
+          if-no-files-found: error
+
+  macos-engine:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: test the engine on macOS
+        run: go test -count=1 ./anchras/...
+      - name: build AnchrasEngine.xcframework
+        run: anchras/build-macos-engine.sh dist/macos
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: anchras-engine-macos
+          path: |
+            dist/macos/AnchrasEngine-*.xcframework.zip
+            dist/macos/AnchrasEngine-*.xcframework.zip.sha256
+          if-no-files-found: error

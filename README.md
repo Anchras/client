@@ -1,3 +1,7 @@
+> **This is Anchras's fork of Tailscale** (`github.com/Anchras/client`), for
+> the Anchras node. What the fork adds, its branches, and what its CI builds
+> are in [anchras/README.md](anchras/README.md). Upstream's README follows.
+
 # Tailscale
 
 https://tailscale.com
