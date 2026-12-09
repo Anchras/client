@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"tailscale.com/client/local"
+	"tailscale.com/hostinfo"
 	"tailscale.com/ipn"
 	"tailscale.com/net/dns"
 	"tailscale.com/net/netns"
@@ -131,6 +132,9 @@ func TestEngineJoinsAndHandsSettingsToHost(t *testing.T) {
 			t.Fatalf("node never reached Running; last state %q", st.BackendState)
 		case <-time.After(100 * time.Millisecond):
 		}
+	}
+	if app := hostinfo.New().App; app != DefaultApp {
+		t.Errorf("Hostinfo.App = %q; want %q", app, DefaultApp)
 	}
 	if !tsaddr.IsTailscaleIP(self) {
 		t.Fatalf("node address %v is not a tailnet address", self)

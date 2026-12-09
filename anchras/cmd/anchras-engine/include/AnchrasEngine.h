@@ -44,7 +44,10 @@ typedef void (*AnchrasEngineLogFunc)(void *ctx, const char *line);
 //
 // config_json: {"socketPath": "<LocalAPI Unix socket>",
 //               "stateDir": "<directory for the node's state>",
-//               "port": <UDP port, 0 = any>, "app": "<Hostinfo.App>"}
+//               "port": <UDP port, 0 = any>,
+//               "app": "<Hostinfo.App>"}  (default "anchras-engine"; keep the
+//               "anchras" prefix, which the coordination server's flow-log
+//               gate requires)
 // tun_fd:      the utun file descriptor behind the provider's packet flow.
 //              The engine owns it from here on and closes it on stop.
 // settings:    required. log: optional (NULL discards).

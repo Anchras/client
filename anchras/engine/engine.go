@@ -17,6 +17,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -57,7 +58,9 @@ type Config struct {
 	// Port is the UDP port for WireGuard and peer-to-peer traffic; 0 picks
 	// one.
 	Port uint16 `json:"port,omitempty"`
-	// App, if set, is reported to the control server as Hostinfo.App.
+	// App is reported to the control server as Hostinfo.App; empty means
+	// [DefaultApp]. An Anchras coordination server gives network flow
+	// logging only to a node whose App starts with "anchras".
 	App string `json:"app,omitempty"`
 
 	// Logf receives the engine's log lines. Nil discards them.
@@ -97,6 +100,10 @@ type DNSSettings struct {
 	MatchDomains []string `json:"matchDomains"`
 }
 
+// DefaultApp is the Hostinfo.App the engine reports when [Config.App] is
+// empty.
+const DefaultApp = "anchras-engine"
+
 // Engine is a running node.
 type Engine struct {
 	logf   logger.Logf
@@ -130,9 +137,7 @@ func Start(c Config, dev tun.Device, host Host) (_ *Engine, reterr error) {
 	// No log uploads: this process has no logtail, and nothing else may
 	// start one behind its back.
 	envknob.SetNoLogsNoSupport()
-	if c.App != "" {
-		hostinfo.SetApp(c.App)
-	}
+	hostinfo.SetApp(cmp.Or(c.App, DefaultApp))
 
 	var cleanup []func()
 	defer func() {
