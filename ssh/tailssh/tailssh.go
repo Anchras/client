@@ -1414,23 +1414,31 @@ func (ss *sshSession) startNewRecording() (_ *recording, err error) {
 					err = errors.New("recording upload ended before the SSH session")
 				}
 			}
-			if onFailure != nil && onFailure.NotifyURL != "" && len(attempts) > 0 {
-				lastAttempt := attempts[len(attempts)-1]
-				lastAttempt.FailureMessage = err.Error()
-
-				eventType := tailcfg.SSHSessionRecordingFailed
-				if onFailure.TerminateSessionWithMessage != "" {
-					eventType = tailcfg.SSHSessionRecordingTerminated
-				}
-
-				ss.notifyControl(ctx, nodeKey, eventType, attempts, onFailure.NotifyURL)
-			}
-			if onFailure != nil && onFailure.TerminateSessionWithMessage != "" {
+			terminate := onFailure != nil && onFailure.TerminateSessionWithMessage != ""
+			if terminate {
+				// End the session with its message before notifying
+				// control: the notify is a network round trip, and a
+				// session that keeps writing meanwhile would otherwise
+				// fail on the closed recording first and end without
+				// the message.
 				ss.logf("recording: error uploading recording (closing session): %v", err)
 				ss.cancelCtx(userVisibleError{
 					error: err,
 					msg:   onFailure.TerminateSessionWithMessage,
 				})
+			}
+			if onFailure != nil && onFailure.NotifyURL != "" && len(attempts) > 0 {
+				lastAttempt := attempts[len(attempts)-1]
+				lastAttempt.FailureMessage = err.Error()
+
+				eventType := tailcfg.SSHSessionRecordingFailed
+				if terminate {
+					eventType = tailcfg.SSHSessionRecordingTerminated
+				}
+
+				ss.notifyControl(ctx, nodeKey, eventType, attempts, onFailure.NotifyURL)
+			}
+			if terminate {
 				return
 			}
 			ss.logf("recording: error uploading recording (failing open): %v", err)

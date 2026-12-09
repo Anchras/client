@@ -1005,7 +1005,7 @@ func (s *Server) resolveAuthKey() (string, error) {
 		if authKey == "" {
 			clientSecret = s.getClientSecret()
 		}
-		authKey, err = resolveViaOAuth(s.shutdownCtx, clientSecret, s.AdvertiseTags)
+		authKey, err = resolveViaOAuth(s.shutdownCtx, s.getControlURL(), clientSecret, s.AdvertiseTags)
 		if err != nil {
 			return "", err
 		}
