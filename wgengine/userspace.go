@@ -841,7 +841,10 @@ func (e *userspaceEngine) Reconfig(cfg *wgcfg.Config, routerCfg *router.Config, 
 	netLogIDsWasValid := !oldLogIDs.NodeID.IsZero() && !oldLogIDs.DomainID.IsZero() && oldLogIDs.BaseURL != ""
 	netLogIDsChanged := netLogIDsNowValid && netLogIDsWasValid && newLogIDs != oldLogIDs
 	netLogRunning := netLogIDsNowValid && !routerCfg.Equal(&router.Config{})
-	if !buildfeatures.HasNetLog || envknob.NoLogsNoSupport() {
+	// In no-logs-no-support mode, ipnlocal configures network logging
+	// only when a self-hosted control server named the upload URL (see
+	// ipnlocal.noLogsAllowsNetworkLogs), so the IDs alone decide here.
+	if !buildfeatures.HasNetLog {
 		netLogRunning = false
 	}
 

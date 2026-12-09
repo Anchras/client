@@ -1854,7 +1854,8 @@ func (b *LocalBackend) setControlClientStatusLocked(c controlclient.Client, st c
 
 	// Now complete the lock-free parts of what we started while locked.
 	if st.NetMap != nil {
-		if envknob.NoLogsNoSupport() && st.NetMap.HasCap(tailcfg.CapabilityDataPlaneAuditLogs) {
+		if envknob.NoLogsNoSupport() && st.NetMap.HasCap(tailcfg.CapabilityDataPlaneAuditLogs) &&
+			!noLogsAllowsNetworkLogs(b.pm.CurrentPrefs().ControlURLOrDefault(b.polc), st.NetMap.SelfNode) {
 			msg := "tailnet requires logging to be enabled. Remove --no-logs-no-support from tailscaled command line."
 			b.health.SetLocalLogConfigHealth(errors.New(msg))
 			// Get the current prefs again, since we unlocked above.
@@ -5322,6 +5323,21 @@ func (b *LocalBackend) readvertiseAppConnectorRoutes() {
 	}
 }
 
+// noLogsAllowsNetworkLogs reports whether a node in no-logs-no-support mode
+// may keep running, and upload network flow logs, while it holds
+// [tailcfg.CapabilityDataPlaneAuditLogs]: when its control server (the
+// node's ControlURLOrDefault) is not Tailscale's and the capability's value
+// names where to upload ([nmcfg.NetworkLogBaseURL]). The flow logs then go
+// only to that URL, which the self-hosted control server chose, and never to
+// Tailscale. On Tailscale's control server such a node still stops, as
+// upstream does.
+func noLogsAllowsNetworkLogs(controlURL string, self tailcfg.NodeView) bool {
+	if controlURL == "" || ipn.IsLoginServerSynonym(strings.TrimRight(controlURL, "/")) {
+		return false
+	}
+	return nmcfg.NetworkLogBaseURL(self) != ""
+}
+
 // authReconfig pushes a new configuration into wgengine, if engine
 // updates are not currently blocked, based on the cached netmap and
 // user prefs. Callers may experience an early return with no work
@@ -5412,6 +5428,11 @@ func (b *LocalBackend) authReconfigLocked() {
 	if err != nil {
 		b.logf("wgcfg: %v", err)
 		return
+	}
+	if envknob.NoLogsNoSupport() && !noLogsAllowsNetworkLogs(prefs.ControlURLOrDefault(b.polc), nm.SelfNode) {
+		// No-logs-no-support mode uploads network flow logs only to the
+		// URL a self-hosted control server named.
+		cfg.NetworkLogging = wgcfg.Config{}.NetworkLogging
 	}
 
 	oneCGNATRoute := shouldUseOneCGNATRoute(b.logf, b.sys.NetMon.Get(), b.sys.ControlKnobs(), version.OS())

@@ -141,7 +141,16 @@ func (nl *Logger) Startup(logf logger.Logf, nm *netmap.NetworkMap, nodeLogID, do
 	if logf == nil {
 		logf = log.Printf
 	}
-	httpc := &http.Client{Transport: logpolicy.NewLogtailTransport(u.Hostname(), netMon, health, logf)}
+	// The URL is the control server's choice, so the upload happens in
+	// no-logs-no-support mode too: ipnlocal configures network logging
+	// there only for a self-hosted control server.
+	httpc := &http.Client{Transport: logpolicy.TransportOptions{
+		Host:             u.Hostname(),
+		NetMon:           netMon,
+		Health:           health,
+		Logf:             logf,
+		UploadWithNoLogs: true,
+	}.New()}
 	if testClient != nil {
 		httpc = testClient
 	}
