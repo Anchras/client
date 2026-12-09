@@ -33,13 +33,15 @@ for arch in arm64 amd64; do
 		CGO_CFLAGS="-mmacosx-version-min=$min_macos" \
 		CGO_LDFLAGS="-mmacosx-version-min=$min_macos" \
 		./build_dist.sh -buildmode=c-archive -o "$out/$arch/libanchrasengine.a" "./$src"
-	# The C smoke check, linked for this architecture. x86_64 runs under
-	# Rosetta where it is installed.
+	# The C smoke check, linked for this architecture. It runs natively, and
+	# x86_64 also under Rosetta where that is installed; arm64 cannot run on
+	# an Intel Mac.
 	clang -arch "$carch" -mmacosx-version-min="$min_macos" -I "$out/headers" \
 		"$src/testdata/smoke.c" "$out/$arch/libanchrasengine.a" \
 		-framework CoreFoundation -framework Security -framework IOKit -lresolv \
 		-o "$out/$arch/smoke"
-	if [ "$carch" = "$(uname -m)" ] || arch -x86_64 /usr/bin/true 2>/dev/null; then
+	if [ "$carch" = "$(uname -m)" ] ||
+		{ [ "$carch" = x86_64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; }; then
 		arch "-$carch" "$out/$arch/smoke"
 	else
 		echo "skipping the $carch smoke run: no way to run $carch here"
