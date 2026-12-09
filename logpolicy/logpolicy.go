@@ -866,12 +866,18 @@ type TransportOptions struct {
 	// TLSClientConfig is an optional TLS configuration to use.
 	// If non-nil, the configuration will be cloned.
 	TLSClientConfig *tls.Config
+
+	// UploadWithNoLogs makes the transport upload in no-logs-no-support
+	// mode too, where it otherwise discards every request. Set it only for
+	// uploads to a destination the node's own control server named, never
+	// for Tailscale's logging service.
+	UploadWithNoLogs bool
 }
 
 // New returns an HTTP Transport particularly suited to uploading logs
 // to the given host name. See [DialContext] for details on how it works.
 func (opts TransportOptions) New() http.RoundTripper {
-	if testenv.InTest() || envknob.NoLogsNoSupport() {
+	if testenv.InTest() || (envknob.NoLogsNoSupport() && !opts.UploadWithNoLogs) {
 		return noopPretendSuccessTransport{}
 	}
 	if opts.NetMon == nil {

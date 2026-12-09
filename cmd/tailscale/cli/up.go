@@ -653,7 +653,7 @@ func runUp(ctx context.Context, cmd string, args []string, upArgs upArgsT) (retE
 				}
 			}
 
-			authKey, err = f(ctx, clientSecret, prefs.AdvertiseTags)
+			authKey, err = f(ctx, prefs.ControlURL, clientSecret, prefs.AdvertiseTags)
 			if err != nil {
 				return err
 			}

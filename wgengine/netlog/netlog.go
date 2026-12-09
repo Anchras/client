@@ -10,11 +10,13 @@ package netlog
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"time"
 
 	"tailscale.com/health"
@@ -114,25 +116,46 @@ var testClient *http.Client
 // The IP protocol and source port are always zero.
 // The sock is used to populated the PhysicalTraffic field in [netlogtype.Message].
 //
+// The baseURL is the logtail base URL that the control server named for
+// flow logs. It is required: flow logs are uploaded there and never to
+// Tailscale's default logging service.
+//
 // The netMon parameter is optional; if non-nil it's used to do faster interface lookups.
-func (nl *Logger) Startup(logf logger.Logf, nm *netmap.NetworkMap, nodeLogID, domainLogID logid.PrivateID, tun, sock Device, netMon *netmon.Monitor, health *health.Tracker, bus *eventbus.Bus, logExitFlowEnabledEnabled bool) error {
+func (nl *Logger) Startup(logf logger.Logf, nm *netmap.NetworkMap, nodeLogID, domainLogID logid.PrivateID, baseURL string, tun, sock Device, netMon *netmon.Monitor, health *health.Tracker, bus *eventbus.Bus, logExitFlowEnabledEnabled bool) error {
 	nl.mu.Lock()
 	defer nl.mu.Unlock()
 
 	if nl.shutdownLocked != nil {
 		return fmt.Errorf("network logger already running")
 	}
+	if baseURL == "" {
+		return errors.New("network logger has no upload URL")
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("network logger upload URL %q is not an http or https URL", baseURL)
+	}
 	nl.selfNode, nl.allNodes = makeNodeMaps(nm)
 
-	// Startup a log stream to Tailscale's logging service.
+	// Startup a log stream to the logging service the control server named.
 	if logf == nil {
 		logf = log.Printf
 	}
-	httpc := &http.Client{Transport: logpolicy.NewLogtailTransport(logtail.DefaultHost, netMon, health, logf)}
+	// The URL is the control server's choice, so the upload happens in
+	// no-logs-no-support mode too: ipnlocal configures network logging
+	// there only for a self-hosted control server.
+	httpc := &http.Client{Transport: logpolicy.TransportOptions{
+		Host:             u.Hostname(),
+		NetMon:           netMon,
+		Health:           health,
+		Logf:             logf,
+		UploadWithNoLogs: true,
+	}.New()}
 	if testClient != nil {
 		httpc = testClient
 	}
 	logger := logtail.NewLogger(logtail.Config{
+		BaseURL:       baseURL,
 		Collection:    "tailtraffic.log.tailscale.io",
 		PrivateID:     nodeLogID,
 		CopyPrivateID: domainLogID,
