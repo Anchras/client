@@ -19,8 +19,9 @@ import (
 // can be tested from Go: cgo is not allowed in test files.
 
 var (
-	mu      sync.Mutex
-	running *engine.Engine
+	mu         sync.Mutex
+	running    *engine.Engine
+	runningLog *hostLog // the running engine's log; closed by stop
 )
 
 // funcHost adapts the host's settings callback to [engine.Host].
@@ -53,13 +54,15 @@ func start(configJSON string, dev tun.Device, settings func(string) int32, logLi
 		dev.Close()
 		return fmt.Errorf("engine configuration: %w", err)
 	}
+	logs := &hostLog{f: logLine}
 	if logLine != nil {
 		c.Logf = func(format string, args ...any) {
-			logLine(strings.TrimSuffix(fmt.Sprintf(format, args...), "\n"))
+			logs.line(strings.TrimSuffix(fmt.Sprintf(format, args...), "\n"))
 		}
 	}
 	e, err := engine.Start(c, dev, funcHost(settings))
 	if err != nil {
+		logs.close()
 		return err
 	}
 	running = e
@@ -67,19 +70,46 @@ func start(configJSON string, dev tun.Device, settings func(string) int32, logLi
 		<-e.Done()
 		mu.Lock()
 		if running == e {
-			running = nil
+			running, runningLog = nil, nil
 		}
 		mu.Unlock()
+		logs.close()
 	}()
+	runningLog = logs
 	return nil
+}
+
+// hostLog hands log lines to the host's callback one at a time, so the host
+// needs no locking of its own, and none after close: the engine's goroutines
+// may still log while it shuts down.
+type hostLog struct {
+	mu sync.Mutex
+	f  func(string)
+}
+
+func (l *hostLog) line(s string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.f != nil {
+		l.f(s)
+	}
+}
+
+func (l *hostLog) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.f = nil
 }
 
 // stop stops the engine, if one runs, and waits for it.
 func stop() error {
 	mu.Lock()
-	e := running
-	running = nil
+	e, logs := running, runningLog
+	running, runningLog = nil, nil
 	mu.Unlock()
+	if logs != nil {
+		defer logs.close()
+	}
 	if e == nil {
 		return nil
 	}

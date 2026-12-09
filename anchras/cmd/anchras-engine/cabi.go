@@ -34,8 +34,6 @@ import (
 	"tailscale.com/version"
 )
 
-func main() {}
-
 func cError(err error) *C.char {
 	if err == nil {
 		return nil

@@ -37,7 +37,9 @@ extern "C" {
 typedef int32_t (*AnchrasEngineSettingsFunc)(void *ctx, const char *settings_json);
 
 // AnchrasEngineLogFunc receives one log line, without a trailing newline.
-// The engine uploads no logs; this is where they go.
+// The engine uploads no logs; this is where they go. Calls come from engine
+// threads one at a time, never two at once, and none after
+// AnchrasEngineStop returns.
 typedef void (*AnchrasEngineLogFunc)(void *ctx, const char *line);
 
 // AnchrasEngineStart starts the node.

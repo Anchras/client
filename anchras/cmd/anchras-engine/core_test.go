@@ -31,6 +31,8 @@ func configJSON(t *testing.T) string {
 }
 
 func TestStartStop(t *testing.T) {
+	// hostLog serializes the calls, so the callback needs no lock: under
+	// -race this test also checks that.
 	var lines []string
 	if err := start(configJSON(t), tstun.NewFake(), func(string) int32 { return 0 }, func(s string) { lines = append(lines, s) }); err != nil {
 		t.Fatal(err)
