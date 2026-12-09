@@ -55,6 +55,20 @@ func TestResolveAuthKey(t *testing.T) {
 			wantErr:     true,
 		},
 		{
+			name:        "anchras-client-secret",
+			clientID:    "anchras-client-abc",
+			tags:        []string{"tag:test"},
+			wantAuthKey: "tskey-auth-xyz",
+			wantErr:     false,
+		},
+		{
+			name:        "anchras-client-secret-no-tags",
+			clientID:    "anchras-client-abc",
+			tags:        nil,
+			wantAuthKey: "",
+			wantErr:     true,
+		},
+		{
 			name:        "client-secret-invalid-attr-value",
 			clientID:    "tskey-client-abc?ephemeral=invalid",
 			tags:        []string{"tag:test"},
@@ -72,7 +86,7 @@ func TestResolveAuthKey(t *testing.T) {
 			// on the client secret string. Therefore, append the baseURL attribute with
 			// the mock control server URL to any client secret in order to hit the mock
 			// server instead of the default control API.
-			if strings.HasPrefix(tt.clientID, "tskey-client") {
+			if strings.HasPrefix(tt.clientID, "tskey-client") || strings.HasPrefix(tt.clientID, "anchras-client") {
 				if !strings.Contains(tt.clientID, "?") {
 					tt.clientID += "?baseURL=" + srv.URL
 				} else {
@@ -80,7 +94,7 @@ func TestResolveAuthKey(t *testing.T) {
 				}
 			}
 
-			got, err := resolveAuthKey(context.Background(), tt.clientID, tt.tags)
+			got, err := resolveAuthKey(context.Background(), "", tt.clientID, tt.tags)
 
 			if tt.wantErr {
 				if err == nil {
@@ -108,6 +122,7 @@ func TestResolveAuthKeyAttributes(t *testing.T) {
 		clientSecret  string
 		wantEphemeral bool
 		wantPreauth   bool
+		controlURL    string
 		wantBaseURL   string
 	}{
 		{
@@ -145,11 +160,39 @@ func TestResolveAuthKeyAttributes(t *testing.T) {
 			wantPreauth:   true,
 			wantBaseURL:   "https://api.example.com",
 		},
+		{
+			name:          "self-hosted-control-url",
+			clientSecret:  "tskey-client-abc",
+			controlURL:    "https://control.example.com/",
+			wantEphemeral: true,
+			wantBaseURL:   "https://control.example.com",
+		},
+		{
+			name:          "tailscale-control-url",
+			clientSecret:  "tskey-client-abc",
+			controlURL:    "https://controlplane.tailscale.com",
+			wantEphemeral: true,
+			wantBaseURL:   "https://api.tailscale.com",
+		},
+		{
+			name:          "tailscale-login-url",
+			clientSecret:  "tskey-client-abc",
+			controlURL:    "https://login.tailscale.com/",
+			wantEphemeral: true,
+			wantBaseURL:   "https://api.tailscale.com",
+		},
+		{
+			name:          "baseURL-overrides-control-url",
+			clientSecret:  "tskey-client-abc?baseURL=https://api.example.com",
+			controlURL:    "https://control.example.com",
+			wantEphemeral: true,
+			wantBaseURL:   "https://api.example.com",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			strippedSecret, ephemeral, preauth, baseURL, err := parseOptionalAttributes(tt.clientSecret)
+			strippedSecret, ephemeral, preauth, baseURL, err := parseOptionalAttributes(tt.clientSecret, tt.controlURL)
 			if err != nil {
 				t.Fatalf("want no error, got %q", err)
 			}
@@ -166,6 +209,23 @@ func TestResolveAuthKeyAttributes(t *testing.T) {
 				t.Errorf("want baseURL = %v, got %v", tt.wantBaseURL, baseURL)
 			}
 		})
+	}
+}
+
+// TestResolveAuthKeyUsesControlURL checks that a client secret without a
+// baseURL attribute is resolved against a self-hosted control server.
+func TestResolveAuthKeyUsesControlURL(t *testing.T) {
+	srv := mockControlServer(t)
+	defer srv.Close()
+
+	for _, secret := range []string{"anchras-client-abc", "tskey-client-abc"} {
+		got, err := resolveAuthKey(context.Background(), srv.URL, secret, []string{"tag:test"})
+		if err != nil {
+			t.Fatalf("%s: %v", secret, err)
+		}
+		if got != "tskey-auth-xyz" {
+			t.Errorf("%s: authKey = %q, want tskey-auth-xyz", secret, got)
+		}
 	}
 }
 
