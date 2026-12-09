@@ -287,7 +287,10 @@ jobs:
         Invoke-Expression "$env:GOCACHEPROG --stats" | jq .
 
   macos:
-    runs-on: macos-latest
+    # Anchras: hosted macOS arm64 runners kept failing to be acquired for the
+    # fork (GitHub capacity, 2026-12-09), so outside tailscale/tailscale the
+    # job runs on the Intel image. The tests are not architecture-specific.
+    runs-on: ${{ github.repository == 'tailscale/tailscale' && 'macos-latest' || 'macos-15-intel' }}
     needs: gomod-cache
     steps:
     - name: checkout
