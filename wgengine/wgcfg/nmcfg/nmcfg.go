@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"strings"
 
 	"tailscale.com/net/tsaddr"
@@ -45,6 +46,43 @@ func cidrIsSubnet(node tailcfg.NodeView, cidr netip.Prefix) bool {
 	return true
 }
 
+// networkLogTarget is the value of [tailcfg.CapabilityDataPlaneAuditLogs]:
+// where the control server wants network flow logs uploaded.
+type networkLogTarget struct {
+	// URL is the logtail base URL, as in [logtail.Config.BaseURL].
+	URL string `json:"url"`
+}
+
+// NetworkLogBaseURL returns the logtail base URL that self's
+// [tailcfg.CapabilityDataPlaneAuditLogs] value names, as
+// [{"url": "<base>"}], or "" if self lacks the capability or its first
+// value names no valid http or https URL.
+//
+// Network flow logs go only to that URL: with no URL, the network logger
+// does not start, so flow logs never fall back to log.tailscale.com.
+func NetworkLogBaseURL(self tailcfg.NodeView) string {
+	if !self.Valid() {
+		return ""
+	}
+	targets, err := tailcfg.UnmarshalNodeCapViewJSON[networkLogTarget](self.CapMap(), tailcfg.CapabilityDataPlaneAuditLogs)
+	if err != nil || len(targets) == 0 {
+		return ""
+	}
+	return validNetworkLogBaseURL(targets[0].URL)
+}
+
+// validNetworkLogBaseURL returns raw without a trailing slash if it is an
+// absolute http or https URL with a host and no query, fragment or user
+// info, and "" otherwise.
+func validNetworkLogBaseURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
+		return ""
+	}
+	return strings.TrimRight(raw, "/")
+}
+
 // WGCfg returns the NetworkMaps's WireGuard configuration.
 func WGCfg(pk key.NodePrivate, nm *netmap.NetworkMap, logf logger.Logf, flags netmap.WGConfigFlags, exitNode tailcfg.StableNodeID) (*wgcfg.Config, error) {
 	cfg := &wgcfg.Config{
@@ -57,7 +95,11 @@ func WGCfg(pk key.NodePrivate, nm *netmap.NetworkMap, logf logger.Logf, flags ne
 	if nm.SelfNode.Valid() {
 		canNetworkLog := nm.SelfNode.HasCap(tailcfg.CapabilityDataPlaneAuditLogs)
 		logExitFlowEnabled := nm.SelfNode.HasCap(tailcfg.NodeAttrLogExitFlows)
-		if canNetworkLog && nm.SelfNode.DataPlaneAuditLogID() != "" && nm.DomainAuditLogID != "" {
+		baseURL := NetworkLogBaseURL(nm.SelfNode)
+		if canNetworkLog && baseURL == "" {
+			logf("[v1] wgcfg: network logging capability names no upload URL; not logging")
+		}
+		if canNetworkLog && baseURL != "" && nm.SelfNode.DataPlaneAuditLogID() != "" && nm.DomainAuditLogID != "" {
 			nodeID, errNode := logid.ParsePrivateID(nm.SelfNode.DataPlaneAuditLogID())
 			if errNode != nil {
 				logf("[v1] wgcfg: unable to parse node audit log ID: %v", errNode)
@@ -70,6 +112,7 @@ func WGCfg(pk key.NodePrivate, nm *netmap.NetworkMap, logf logger.Logf, flags ne
 				cfg.NetworkLogging.NodeID = nodeID
 				cfg.NetworkLogging.DomainID = domainID
 				cfg.NetworkLogging.LogExitFlowEnabled = logExitFlowEnabled
+				cfg.NetworkLogging.BaseURL = baseURL
 			}
 		}
 	}

@@ -42,6 +42,7 @@ var _ConfigCloneNeedsRegeneration = Config(struct {
 		NodeID             logid.PrivateID
 		DomainID           logid.PrivateID
 		LogExitFlowEnabled bool
+		BaseURL            string
 	}
 }{})
 

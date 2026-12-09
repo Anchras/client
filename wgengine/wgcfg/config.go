@@ -24,12 +24,15 @@ type Config struct {
 	Peers      []Peer
 
 	// NetworkLogging enables network logging.
-	// It is disabled if either ID is the zero value.
+	// It is disabled if either ID or BaseURL is the zero value.
 	// LogExitFlowEnabled indicates whether or not exit flows should be logged.
+	// BaseURL is the logtail base URL the control server named to upload
+	// flow logs to; there is no default.
 	NetworkLogging struct {
 		NodeID             logid.PrivateID
 		DomainID           logid.PrivateID
 		LogExitFlowEnabled bool
+		BaseURL            string
 	}
 }
 
