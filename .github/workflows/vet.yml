@@ -21,8 +21,10 @@ on:
 
 jobs:
   vet:
-    runs-on: [ self-hosted, linux ]
-    timeout-minutes: 5
+    # Anchras: a fork has no self-hosted runner, so it vets on a hosted one,
+    # which is slower than Tailscale's.
+    runs-on: ${{ github.repository == 'tailscale/tailscale' && fromJSON('["self-hosted", "linux"]') || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ github.repository == 'tailscale/tailscale' && 5 || 20 }}
 
     steps:
       - name: Check out code
