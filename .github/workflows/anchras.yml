@@ -123,7 +123,11 @@ jobs:
           if-no-files-found: error
 
   macos-engine:
-    runs-on: macos-15
+    # Intel, not macos-15 (arm64): hosted arm64 macOS runners were not
+    # acquired for three runs in a row on 2026-12-09 (GitHub capacity). Both
+    # slices are built either way; this host runs the x86_64 smoke checks,
+    # and an Apple silicon Mac runs the arm64 ones (anchras/README.md).
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

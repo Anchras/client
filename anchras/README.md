@@ -42,7 +42,7 @@ GitHub-hosted runners:
 | --- | --- | --- |
 | `test` | the Anchras code and the packages the Anchras patches touch, plus the repository's licence and package-doc checks | none |
 | `linux-packages` (amd64, arm64) | builds `anchras-node` deb, rpm and tgz, installs the deb on the runner, starts the service and checks that its LocalAPI answers; installs the rpm in a Fedora container (amd64) | `anchras-node-linux-<arch>` |
-| `macos-engine` | builds `AnchrasEngine.xcframework` on macOS and links and runs the C and Swift smoke checks against it | `anchras-engine-macos` |
+| `macos-engine` | builds `AnchrasEngine.xcframework` on an Intel macOS runner and links and runs the C and Swift smoke checks against its x86_64 slice (run `anchras/build-macos-engine.sh` on an Apple silicon Mac for the arm64 ones) | `anchras-engine-macos` |
 
 Nothing is signed or notarized here. The Linux packages are unsigned and
 served from no repository yet; the macOS library is signed as part of the app
