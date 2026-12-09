@@ -87,18 +87,18 @@ type hostLog struct {
 	f  func(string)
 }
 
-func (l *hostLog) line(s string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.f != nil {
-		l.f(s)
+func (h *hostLog) line(s string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.f != nil {
+		h.f(s)
 	}
 }
 
-func (l *hostLog) close() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.f = nil
+func (h *hostLog) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.f = nil
 }
 
 // stop stops the engine, if one runs, and waits for it.

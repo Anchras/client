@@ -57,7 +57,7 @@ type Config struct {
 	StateDir string `json:"stateDir"`
 	// Port is the UDP port for WireGuard and peer-to-peer traffic; 0 picks
 	// one.
-	Port uint16 `json:"port,omitempty"`
+	Port uint16 `json:"port,omitzero"`
 	// App is reported to the control server as Hostinfo.App; empty means
 	// [DefaultApp]. An Anchras coordination server gives network flow
 	// logging only to a node whose App starts with "anchras".
@@ -86,9 +86,9 @@ type NetworkSettings struct {
 	// ExcludedRoutes must not go into the tunnel even if Routes cover them.
 	ExcludedRoutes []netip.Prefix `json:"excludedRoutes"`
 	// MTU is the tunnel MTU, or 0 to leave it unchanged.
-	MTU int `json:"mtu,omitempty"`
+	MTU int `json:"mtu,omitzero"`
 	// DNS is the resolver configuration, or nil for none.
-	DNS *DNSSettings `json:"dns,omitempty"`
+	DNS *DNSSettings `json:"dns,omitzero"`
 }
 
 // DNSSettings is the resolver part of [NetworkSettings].

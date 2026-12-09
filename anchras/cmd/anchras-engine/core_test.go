@@ -53,9 +53,9 @@ func TestStartStop(t *testing.T) {
 	if err := stop(); err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range lines {
-		if strings.HasSuffix(l, "\n") {
-			t.Fatalf("log line %q ends in a newline", l)
+	for _, line := range lines {
+		if strings.HasSuffix(line, "\n") {
+			t.Fatalf("log line %q ends in a newline", line)
 		}
 	}
 }
